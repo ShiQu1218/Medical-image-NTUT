@@ -177,6 +177,9 @@ def main():
     ap.add_argument("--val_limit", type=int, default=0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--normal_repeat", type=int, default=1, help="copies of each normal image in the epoch pool")
+    ap.add_argument("--src_lesion_repeat", default="",
+                    help="<source>:<k>, e.g. uclm:3 = k copies of that source's lesion images in the epoch pool "
+                         "(same fixed per-epoch budget as --normal_repeat); default off")
     ap.add_argument("--hard_negatives", help="Training-only manifest from presence_experiment.py")
     ap.add_argument("--hard_negative_weight", type=float, default=2.0, help="LM loss multiplier for mined normal images; preserves lesion exposure")
     ap.add_argument("--save_each_epoch", action="store_true")
@@ -233,6 +236,17 @@ def main():
     decoder = engine.mask_decoder.float()
     for p in decoder.parameters():
         p.requires_grad_(True)
+    # Gradient-checkpoint highres_refine (GroupNorm+GELU+Conv2d only; numerically identical) to cut FP32 S/1 peak VRAM.
+    def _wrap_ckpt(mod):
+        orig = mod.forward
+        def _fwd(*a, **kw):
+            if mod.training and torch.is_grad_enabled():
+                return torch.utils.checkpoint.checkpoint(orig, *a, use_reentrant=False, **kw)
+            return orig(*a, **kw)
+        mod.forward = _fwd
+    _wrap_ckpt(decoder.highres_refine)
+    for blk in decoder.highres_refine.blocks_s1:
+        _wrap_ckpt(blk)
     vit_mod, vit_params, vit_master = None, [], []
     if args.vit_full:
         vit_mod = vision_module(model)
@@ -279,6 +293,9 @@ def main():
         decoder.train()
         # Oversample normals while keeping the per-epoch sample count (= update budget) fixed.
         pool = rows + [r for r in rows if r["category"] == "normal"] * (args.normal_repeat - 1)
+        if args.src_lesion_repeat:
+            src, k = args.src_lesion_repeat.split(":")
+            pool += [r for r in rows if r.get("_src") == src and r["category"] != "normal"] * (int(k) - 1)
         random.shuffle(pool)
         epoch_rows = pool[:len(rows)]
         n_norm = sum(r["category"] == "normal" for r in epoch_rows)

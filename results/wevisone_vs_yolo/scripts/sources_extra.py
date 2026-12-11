@@ -121,3 +121,38 @@ def _breast_load(row):
 sources.EXTRA["breast"] = (_breast, _breast_load)
 sources.EXTRA["busbra"] = (_busbra, _busbra_load)
 sources.EXTRA["busuc"] = (_busuc, _busuc_load)
+
+
+QAMEBI = common.ROOT / "external" / "QAMEBI" / "data"
+
+
+def _qamebi(split):
+    """QAMEBI / BUID (Ardakani et al., Comput Biol Med 2023; qamebi.com, CC BY-NC 4.0): 232 lesion-centred ROI crops,
+    109 benign / 123 malignant, binary .tif masks, no normals, no patient ids (1 image = 1 group).
+    Pre-registered hold-out (runs/comparison/HOLDOUT_PREREG.md): external-test only, never used for any selection."""
+    if split != "all":
+        raise ValueError("QAMEBI is hold-out test only")
+    rows = []
+    for cls in ("Benign", "Malignant"):
+        for p in sorted((QAMEBI / cls).glob("* Image.bmp"), key=lambda p: int(p.name.split()[0])):
+            rows.append(dict(_src="qamebi", category=cls.lower(), image_file=f"{cls}/{p.name}",
+                             mask_file=f"{cls}/{p.name.replace(' Image.bmp', ' Mask.tif')}",
+                             patient=f"qamebi_{cls[0]}{p.name.split()[0]}"))
+    return rows
+
+
+def _qamebi_load(row):
+    gray = _read(QAMEBI / row["image_file"])
+    mask = (np.asarray(Image.open(QAMEBI / row["mask_file"])) > 0)
+    if mask.ndim == 3:
+        mask = mask[..., 0]
+    if mask.shape != gray.shape:
+        raise ValueError(f"mask/image size mismatch {row['image_file']}")
+    mask = mask.astype(np.uint8)
+    if not mask.any():
+        raise ValueError(f"empty mask {row['image_file']}")
+    return dict(id=f"qamebi/{row['image_file']}", image=Image.fromarray(gray).convert("RGB"), union=mask,
+                instances=sources.components(mask), category=row["category"], patient=row["patient"], source="qamebi")
+
+
+sources.EXTRA["qamebi"] = (_qamebi, _qamebi_load)

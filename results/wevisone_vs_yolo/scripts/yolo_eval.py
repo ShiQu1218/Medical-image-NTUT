@@ -104,7 +104,7 @@ def main():
         recs, dets = predict_items(model, sources.items(spec), args.imgsz)
         save_dets(out / f"{spec.replace(':', '_')}_dets.npz", recs, dets)
         results[spec] = (recs, dets)
-    val_spec = next(s for s in results if s.endswith(":val"))
+    val_spec = next(s for s in results if s.split("~")[0].endswith(":val"))  # busi:val or busi:val~clahe1
     vrec, vdet = results[val_spec]
     calib = max([d["presence_score"] for d in dets_to_records(vrec, vdet, 1.0) if d["category"] == "normal"], default=0.0)
     report = dict(calibrated_threshold=calib, calibration_split=val_spec)

@@ -10,6 +10,7 @@ Specs
   busbra:..., busuc:all          see sources_extra.py
   <src>:<split>+<src>:<split>    concatenation
 Any spec may end with @<fraction>/<seed> to take a group-level, category-stratified subset.
+Any spec may end with ~<family><sev>: a synthetic corruption (corruptions.py) or input preprocessing (preprocess.py).
 """
 from __future__ import annotations
 
@@ -150,7 +151,11 @@ def load(row: dict) -> dict:
     if "_corrupt" in row:
         from PIL import Image
         import corruptions
+        import preprocess
         fam, sev = row["_corrupt"]
+        if preprocess.is_preprocess(fam):  # input preprocessing: image only, GT untouched
+            gray = preprocess.apply(np.asarray(it["image"].convert("L")), fam)
+            return dict(it, image=Image.fromarray(gray).convert("RGB"), preprocess=fam)
         gray, inst = corruptions.apply(np.asarray(it["image"].convert("L")), it["instances"], fam, sev, it["id"])
         union = np.zeros_like(gray, np.uint8)
         for m in inst:

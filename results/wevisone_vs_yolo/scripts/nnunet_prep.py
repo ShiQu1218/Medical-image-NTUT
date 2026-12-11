@@ -3,6 +3,7 @@
 Dataset501_BUSIclean : imagesTr = busi:train + busi:val (incl. normals with empty masks);
                        splits_final.json fold 0 = exactly our train/val split.
 Dataset502_BUSBRA    : imagesTr = busbra:train + busbra:val; fold 0 = that split (for BUS-BRA -> BUSI transfer).
+Dataset503/504       : Dataset501 with input preprocessing (preprocess.py clahe / despk) on train, val and tests.
 Test images go to imagesTs_<spec key>/ with a cases.json mapping case id -> sources id.
 """
 from __future__ import annotations
@@ -28,6 +29,12 @@ DATASETS = {
               tests=["busi:val", "busi:test", "uclm:all", "busuc:all", "busbra:test", "breast:all"]),
     502: dict(name="BUSBRA", train="busbra:train", val="busbra:val",
               tests=["busbra:val", "busbra:test", "busirand0:train+busirand0:val+busirand0:test", "uclm:all"]),
+    503: dict(name="BUSIclahe", train="busi:train~clahe1", val="busi:val~clahe1",
+              tests=["busi:val~clahe1", "busi:test~clahe1", "uclm:all~clahe1", "uclm:all~noicon-clahe1",
+                     "busuc:all~clahe1", "busbra:test~clahe1", "breast:all~clahe1"]),
+    504: dict(name="BUSIdespk", train="busi:train~despk1", val="busi:val~despk1",
+              tests=["busi:val~despk1", "busi:test~despk1", "uclm:all~despk1", "uclm:all~noicon-despk1",
+                     "busuc:all~despk1", "busbra:test~despk1", "breast:all~despk1"]),
 }
 
 
